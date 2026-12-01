@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Electricity statistics</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; padding: 2rem 1rem; max-width: 1120px; background: #eef4f2; color: #142d36; font: 16px/1.5 system-ui, sans-serif; }
+  h1 { font-size: clamp(2rem, 5vw, 3rem); margin: 0; letter-spacing: -.045em; }
+  h2 { margin-top: 0; }
+  header p { margin-top: .25rem; }
+  .panel { background: white; border: 1px solid #d5e2df; border-radius: 14px; padding: 1.25rem; margin: 1rem 0; }
+  .controls { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; }
+  label { display: grid; gap: .3rem; font-weight: 600; }
+  select, button { font: inherit; padding: .4rem .6rem; border: 1px solid #8ba5a2; border-radius: 6px; background: white; color: inherit; max-width: 100%; }
+  button { cursor: pointer; background: #125950; color: white; }
+  #trend { width: 100%; height: 340px; display: block; margin-top: 1rem; }
+  #legend { display: flex; gap: 1rem; flex-wrap: wrap; min-height: 1.5rem; }
+  .swatch { display: inline-block; width: .75rem; height: .75rem; margin-right: .35rem; border-radius: 50%; }
+  #ranking { position: relative; margin-top: 1rem; }
+  .bar-row { position: absolute; display: grid; grid-template-columns: minmax(90px, 22%) minmax(15px, 1fr) minmax(90px, auto); align-items: center; gap: .5rem; height: 34px; width: 100%; transition: transform .36s ease; }
+  .bar-track { height: 18px; background: #edf3f3; border-radius: 4px; overflow: hidden; }
+  .bar-fill { display: block; height: 100%; background: #14766b; transition: width .36s ease; }
+  .amount { text-align: right; font-variant-numeric: tabular-nums; }
+  .note { color: #455d65; }
+  @media (prefers-reduced-motion: reduce) { .bar-row, .bar-fill { transition: none; } }
+</style>
+<header>
+  <h1>Electricity statistics</h1>
+  <p id="coverage"></p>
+</header>
+<section class="panel controls" aria-label="Chart filters">
+  <label>Metric <select id="metric"></select></label>
+  <label>Technology <select id="technology"></select></label>
+  <label>Grid connection <select id="grid"></select></label>
+</section>
+<section class="panel">
+  <h2>Time series</h2>
+  <div class="controls" id="area-controls"></div>
+  <canvas id="trend" role="img" aria-label="Annual time series for the selected areas"></canvas>
+  <div id="legend"></div>
+  <p class="note">A gap indicates a missing observation. Hover over the chart to inspect annual values.</p>
+</section>
+<section class="panel">
+  <h2>Country and area rankings</h2>
+  <div class="controls">
+    <button id="play" type="button">Play</button>
+    <label>Year <input id="year" type="range" step="1"></label>
+    <output id="chosen-year" for="year"></output>
+    <label>Show <select id="limit"><option>5</option><option selected>10</option><option>20</option></select></label>
+  </div>
+  <p class="note" id="rank-coverage"></p>
+  <div id="ranking" role="list" aria-label="Ranked countries and areas"></div>
+  <p class="note">Ranked by the selected metric. The bar scale is fixed across years for each filter combination. Missing observations are excluded.</p>
+</section>
+<script>
+"use strict";
+const data = /* DATA */ null;
+const $ = id => document.getElementById(id);
+const {years, areas, series} = data;
+const [metric, technology, grid, yearInput, limit, play] =
+  ["metric", "technology", "grid", "year", "limit", "play"].map($);
+const colors = ["#14766b", "#a04520", "#3c59a3"];
+const format = new Intl.NumberFormat("en", {maximumFractionDigits: 2});
+const compact = new Intl.NumberFormat("en", {notation: "compact", maximumFractionDigits: 1});
+const options = (select, values, preferred) => {
+  select.replaceChildren(...values.map(value => new Option(value, value)));
+  if (values.includes(preferred)) select.value = preferred;
+};
+const unique = values => [...new Set(values)];
+$("coverage").textContent = years[0] + "–" + years.at(-1) + " · " + areas.length + " countries and areas";
+const areaInputs = ["Bangladesh", "India", ""].map((area, index) => {
+  const label = document.createElement("label");
+  const select = document.createElement("select");
+  label.append("Area " + (index + 1), select);
+  $("area-controls").append(label);
+  options(select, ["", ...areas], area);
+  select.options[0].textContent = "None";
+  select.addEventListener("change", drawTrend);
+  return select;
+});
+const canvas = $("trend");
+const ctx = canvas.getContext("2d");
+let values, scale, unit, hoverYear, timer, lastRankYear;
+const selectedAreas = () => unique(areaInputs.map(input => input.value).filter(Boolean));
+const seriesFor = area => values[area] || [];
+const xAt = (index, width) => 65 + index * (width - 84) / Math.max(years.length - 1, 1);
+
+function drawTrend() {
+  const width = canvas.clientWidth, height = canvas.clientHeight;
+  const pixelRatio = window.devicePixelRatio || 1;
+  canvas.width = width * pixelRatio;
+  canvas.height = height * pixelRatio;
+  ctx.scale(pixelRatio, pixelRatio);
+  ctx.font = "12px system-ui";
+  ctx.fillStyle = "#455d65";
+  const chosen = selectedAreas();
+  const all = chosen.flatMap(seriesFor).filter(value => value != null);
+  const legend = $("legend");
+  legend.replaceChildren();
+  chosen.forEach((area, index) => {
+    const label = document.createElement("span");
+    const swatch = document.createElement("span");
+    swatch.className = "swatch";
+    swatch.style.background = colors[index];
+    const value = seriesFor(area)[hoverYear];
+    const text = hoverYear === undefined ? area :
+      area + " · " + years[hoverYear] + " · " + (value == null ? "Missing" : format.format(value) + " " + unit);
+    label.append(swatch, text);
+    legend.append(label);
+  });
+  if (!all.length) {
+    ctx.fillText("No observations for the selected areas.", 10, 35);
+    return;
+  }
+  const bottom = height - 32;
+  const low = Math.min(0, ...all), high = Math.max(...all, low);
+  const yAt = value => bottom - (value - low) / (high - low || 1) * (bottom - 36);
+  ctx.fillText(unit, 8, 16);
+  for (let tick = 0; tick <= 4; tick++) {
+    const value = low + (high - low || 1) * tick / 4, y = yAt(value);
+    ctx.fillText(compact.format(value), 8, y + 4);
+    ctx.beginPath();
+    ctx.strokeStyle = "#dbe6e5";
+    ctx.moveTo(65, y);
+    ctx.lineTo(width - 19, y);
+    ctx.stroke();
+  }
+  const step = Math.max(1, Math.ceil(years.length / Math.max(2, Math.floor((width - 65) / 70))));
+  years.forEach((year, i) => {
+    if (i % step === 0 || (i === years.length - 1 && i % step >= step / 2))
+      ctx.fillText(year, xAt(i, width) - 14, bottom + 22);
+  });
+  if (hoverYear !== undefined) {
+    const x = xAt(hoverYear, width);
+    ctx.beginPath();
+    ctx.moveTo(x, 30);
+    ctx.lineTo(x, bottom);
+    ctx.strokeStyle = "#829c9a";
+    ctx.stroke();
+  }
+  chosen.forEach((area, index) => {
+    ctx.strokeStyle = ctx.fillStyle = colors[index];
+    ctx.lineWidth = 2;
+    const observations = seriesFor(area);
+    ctx.beginPath();
+    observations.forEach((value, i) => {
+      if (value == null) return;
+      const x = xAt(i, width), y = yAt(value);
+      if (observations[i - 1] == null) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    observations.forEach((value, i) => {
+      if (value == null) return;
+      ctx.beginPath();
+      ctx.arc(xAt(i, width), yAt(value), i === hoverYear ? 5 : 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  });
+}
+
+const rows = new Map();
+function drawRanking() {
+  const index = Number(yearInput.value);
+  $("chosen-year").textContent = years[index];
+  yearInput.setAttribute("aria-valuetext", years[index]);
+  const ranked = Object.entries(values)
+    .map(([area, observations]) => [area, observations[index]])
+    .filter(([, value]) => value != null)
+    .sort(([a, av], [b, bv]) => bv - av || a.localeCompare(b))
+    .slice(0, Number(limit.value));
+  const container = $("ranking");
+  for (const [area, row] of rows) {
+    if (!ranked.some(([name]) => name === area)) {
+      row.remove();
+      rows.delete(area);
+    }
+  }
+  $("rank-empty")?.remove();
+  if (!ranked.length) {
+    const empty = document.createElement("p");
+    empty.id = "rank-empty";
+    empty.textContent = "No observations for this year.";
+    container.append(empty);
+  }
+  container.style.height = Math.max(1, ranked.length) * 38 + "px";
+  ranked.forEach(([area, value], rank) => {
+    if (!rows.has(area)) {
+      const row = document.createElement("div");
+      row.className = "bar-row";
+      row.setAttribute("role", "listitem");
+      row.innerHTML = '<span></span><span class="bar-track" aria-hidden="true"><span class="bar-fill"></span></span><span class="amount"></span>';
+      row.firstElementChild.textContent = area;
+      rows.set(area, row);
+      container.append(row);
+    }
+    const row = rows.get(area);
+    row.setAttribute("aria-posinset", rank + 1);
+    row.setAttribute("aria-setsize", ranked.length);
+    row.style.transform = "translateY(" + rank * 38 + "px)";
+    row.querySelector(".bar-fill").style.width = Math.abs(value) / scale * 100 + "%";
+    row.lastElementChild.textContent = format.format(value) + " " + unit;
+  });
+}
+
+function render() {
+  const selected = series.find(([m, t, g]) => m === metric.value && t === technology.value && g === grid.value);
+  values = selected[3];
+  unit = metric.value.match(/\(([^()]+)\)$/)[1];
+  const observations = Object.values(values);
+  scale = Math.max(1, ...observations.flat().map(value => Math.abs(value || 0)));
+  lastRankYear = years.length - 1;
+  while (lastRankYear > 0 && !observations.some(values => values[lastRankYear] != null)) lastRankYear--;
+  $("rank-coverage").textContent = "Latest year with observations for these filters: " + years[lastRankYear] + ".";
+  pause();
+  drawTrend();
+  drawRanking();
+}
+
+function updateGrid() {
+  options(grid, unique(series.filter(([m, t]) => m === metric.value && t === technology.value).map(item => item[2])), grid.value || "All");
+  render();
+}
+
+function updateTechnology() {
+  options(technology, unique(series.filter(([m]) => m === metric.value).map(item => item[1])), technology.value || "Total Renewable");
+  updateGrid();
+}
+
+function pause() {
+  clearInterval(timer);
+  timer = undefined;
+  play.textContent = "Play";
+}
+yearInput.min = 0;
+yearInput.max = years.length - 1;
+yearInput.value = 0;
+play.addEventListener("click", () => {
+  if (timer) { pause(); return; }
+  if (Number(yearInput.value) >= lastRankYear) yearInput.value = 0;
+  drawRanking();
+  if (lastRankYear === 0) return;
+  play.textContent = "Pause";
+  timer = setInterval(() => {
+    yearInput.value = Number(yearInput.value) + 1;
+    drawRanking();
+    if (Number(yearInput.value) >= lastRankYear) pause();
+  }, 650);
+});
+yearInput.addEventListener("input", () => { pause(); drawRanking(); });
+limit.addEventListener("change", drawRanking);
+metric.addEventListener("change", updateTechnology);
+technology.addEventListener("change", updateGrid);
+grid.addEventListener("change", render);
+canvas.addEventListener("pointermove", event => {
+  const relative = (event.offsetX - 65) / Math.max(1, canvas.clientWidth - 84);
+  const index = Math.max(0, Math.min(years.length - 1, Math.round(relative * (years.length - 1))));
+  if (index !== hoverYear) { hoverYear = index; drawTrend(); }
+});
+canvas.addEventListener("pointerleave", () => { hoverYear = undefined; drawTrend(); });
+window.addEventListener("resize", drawTrend);
+options(metric, unique(series.map(item => item[0])), "Electricity Generation (GWh)");
+updateTechnology();
+</script>
+</html>
