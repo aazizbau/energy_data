@@ -1,4 +1,4 @@
-"""Render electricity-share timelines for eight South Asian countries as PNGs."""
+"""Render desktop, large-screen, and Facebook electricity-share PNGs."""
 
 import matplotlib
 import pandas as pd
@@ -13,6 +13,11 @@ COUNTRIES = ("Afghanistan", "Bangladesh", "Bhutan", "India", "Maldives",
 TECHNOLOGIES = {"Total Renewable": "Renewable", "Total Non-Renewable": "Non-renewable"}
 METRICS = {"Electricity Generation": "Generation",
            "Electrical Installed Capacity": "Installed capacity"}
+VERSIONS = {
+    "desktop": {"figsize": (12, 11), "dpi": 180, "font_size": 12},
+    "large_screen": {"figsize": (15, 13), "dpi": 220, "font_size": 16},
+    "facebook": {"figsize": (10, 12.5), "dpi": 108, "font_size": 15},
+}
 
 
 def load_totals(countries=COUNTRIES):
@@ -35,13 +40,16 @@ def load_totals(countries=COUNTRIES):
             .sort_index())
 
 
-def draw_metric(mix, label):
+def draw_metric(mix, label, version, *, figsize, dpi, font_size):
     years = mix.index.get_level_values("year")
-    fig = plt.figure(figsize=(12, 11), facecolor="#f1f5f4")
-    grid = fig.add_gridspec(4, 2, top=.86, bottom=.11, hspace=.75, wspace=.23)
-    fig.suptitle(f"South Asia | Electricity {label.lower()}", x=.125, y=.972,
+    mobile = version == "facebook"
+    left = .12
+    fig = plt.figure(figsize=figsize, facecolor="#f1f5f4")
+    grid = fig.add_gridspec(4, 2, left=left, right=.93, top=.82,
+                           bottom=.15 if mobile else .12, hspace=.78, wspace=.32)
+    fig.suptitle(f"South Asia | Electricity {label.lower()}", x=left, y=.972,
                  ha="left", fontsize=24, fontweight="bold")
-    fig.text(.125, .929, "Renewable and non-renewable share within each country",
+    fig.text(left, .912, "Renewable and non-renewable share within each country",
              fontsize=15, fontweight="bold")
 
     for index, country in enumerate(COUNTRIES):
@@ -50,28 +58,30 @@ def draw_metric(mix, label):
         for (technology, name), color in zip(TECHNOLOGIES.items(), ("#007d69", "#92513c")):
             ax.plot(country_mix.index, country_mix[technology], label=name, color=color,
                     linewidth=2, marker=".", markersize=3)
-        ax.set_title(country, loc="left", fontweight="bold")
+        ax.set_title(country, loc="left", fontweight="bold", fontsize=font_size + 2)
         if index == 0:
             fig.legend(*ax.get_legend_handles_labels(), loc="upper left",
-                       bbox_to_anchor=(.117, .923), ncol=2, frameon=False)
+                       bbox_to_anchor=(left, .896), borderaxespad=0,
+                       ncol=2, frameon=False, fontsize=font_size)
 
     for ax in fig.axes:
         ax.set_xlim(years.min() - .35, years.max() + .35)
         ax.set_ylim(-2, 102)
-        ax.xaxis.set_major_locator(MultipleLocator(5))
+        ax.xaxis.set_major_locator(MultipleLocator(10 if mobile else 5))
         ax.yaxis.set_major_locator(MultipleLocator(25))
         ax.yaxis.set_major_formatter(PercentFormatter())
+        ax.tick_params(axis="both", labelsize=font_size)
         ax.set_axisbelow(True)
         ax.grid(axis="y", color="#dbe5e2", linewidth=.8)
         ax.spines[["top", "right"]].set_visible(False)
-    fig.text(.125, .062, "All grid connections. Gaps indicate unavailable shares.",
-             fontsize=10, color="#405552")
-    fig.text(.125, .033,
-             "Source: International Renewable Energy Agency (IRENA), "
-             "Analyzed by: Abdul Aziz Pervez",
-             fontsize=11, color="#405552")
-    output = REPORTS / f"south_asia_{label.lower().replace(' ', '_')}_share.png"
-    fig.savefig(output, dpi=180)
+    fig.text(left, .085 if mobile else .065,
+             "All grid connections. Gaps indicate unavailable shares.",
+             fontsize=font_size, color="#405552")
+    credit = "Source: International Renewable Energy Agency (IRENA),"
+    credit += ("\n" if mobile else " ") + "Analyzed by: Abdul Aziz Pervez"
+    fig.text(left, .032, credit, fontsize=font_size, color="#405552")
+    output = REPORTS / f"south_asia_{label.lower().replace(' ', '_')}_share_{version}.png"
+    fig.savefig(output, dpi=dpi)
     plt.close(fig)
     print(output.relative_to(ROOT))
 
@@ -85,7 +95,8 @@ def main():
     REPORTS.mkdir(parents=True, exist_ok=True)
     matplotlib.use("Agg")
     for metric, label in METRICS.items():
-        draw_metric(mix.loc[metric], label)
+        for version, style in VERSIONS.items():
+            draw_metric(mix.loc[metric], label, version, **style)
 
 
 if __name__ == "__main__":
