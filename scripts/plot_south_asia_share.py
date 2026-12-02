@@ -77,7 +77,7 @@ def draw_metric(mix, label, version, *, figsize, dpi, font_size):
     fig.text(left, .085 if mobile else .065,
              "All grid connections. Gaps indicate unavailable shares.",
              fontsize=font_size, color="#405552")
-    credit = "Source: International Renewable Energy Agency (IRENA),"
+    credit = "Data Source: International Renewable Energy Agency (IRENA),"
     credit += ("\n" if mobile else " ") + "Analyzed by: Abdul Aziz Pervez"
     fig.text(left, .032, credit, fontsize=font_size, color="#405552")
     output = REPORTS / f"south_asia_{label.lower().replace(' ', '_')}_share_{version}.png"
