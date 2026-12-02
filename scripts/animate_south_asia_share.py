@@ -58,14 +58,16 @@ def render_race(shares, label, output):
     print(output.relative_to(ROOT))
 
 
-def load_race_series():
+def load_race_series(countries=COUNTRIES):
     if not MASTER.is_file():
         raise SystemExit("Run python scripts/build_master.py first.")
-    totals = load_totals()
+    totals = load_totals(countries)
     combined = totals.sum(axis=1, min_count=totals.shape[1])
     renewable_share = totals["Total Renewable"].div(combined.where(combined > 0)) * 100
     for metric, label in METRICS.items():
-        shares = renewable_share.loc[metric].unstack("country_area").reindex(columns=COUNTRIES)
+        shares = renewable_share.loc[metric].unstack("country_area")
+        if countries is not None:
+            shares = shares.reindex(columns=countries)
         available = shares.dropna(how="all")
         if available.empty:
             print(f"No reported renewable shares for {label.lower()}.")

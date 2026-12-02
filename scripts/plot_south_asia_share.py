@@ -15,17 +15,20 @@ METRICS = {"Electricity Generation": "Generation",
            "Electrical Installed Capacity": "Installed capacity"}
 
 
-def load_totals():
+def load_totals(countries=COUNTRIES):
     data = pd.read_csv(MASTER, usecols=["country_area", "technology", "metric",
                                         "grid_connection", "year", "value"])
-    data = data[data["country_area"].isin(COUNTRIES)
-                & data["technology"].isin(TECHNOLOGIES)
+    data = data[data["technology"].isin(TECHNOLOGIES)
                 & data["metric"].isin(METRICS)
                 & data["grid_connection"].eq("All")]
+    if countries is None:
+        countries = sorted(data["country_area"].unique())
+    else:
+        data = data[data["country_area"].isin(countries)]
     if data.empty:
-        raise SystemExit("No South Asian electricity totals found in the master CSV.")
+        raise SystemExit("No matching electricity totals found in the master CSV.")
     years = range(data["year"].min(), data["year"].max() + 1)
-    index = pd.MultiIndex.from_product([METRICS, COUNTRIES, years],
+    index = pd.MultiIndex.from_product([METRICS, countries, years],
                                        names=["metric", "country_area", "year"])
     return (data.pivot(index=index.names, columns="technology", values="value")
             .reindex(index=index, columns=list(TECHNOLOGIES))

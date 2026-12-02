@@ -9,11 +9,10 @@ from animate_south_asia_share import COLORS, load_race_series
 from plot_south_asia_share import COUNTRIES, REPORTS, ROOT
 
 
-def render_race(shares, label, output):
-    colors = dict(zip(COUNTRIES, COLORS))
+def render_race(shares, label, output, *, title, top_n, colors):
     fig, ax = plt.subplots(figsize=(10.4, 5.8), facecolor="#f1f5f4")
     fig.subplots_adjust(left=.17, right=.92, bottom=.16, top=.78)
-    fig.text(.09, .92, "South Asia | Renewable electricity share",
+    fig.text(.09, .92, title,
              fontsize=21, fontweight="bold", color="#172f37")
     fig.text(.09, .85, f"Share of each country’s electricity {label.lower()}",
              fontsize=12, color="#405552")
@@ -28,10 +27,11 @@ def render_race(shares, label, output):
         year = shares.index[frame]
         ranked = shares.iloc[frame].dropna().sort_values(ascending=False, kind="stable")
         year_label.set_text(str(year))
-        missing = len(COUNTRIES) - len(ranked)
-        notes.set_text(f"Countries without a reported share: {missing}" if missing else "")
+        missing = len(shares.columns) - len(ranked)
+        notes.set_text(f"Countries or areas without a reported share: {missing}" if missing else "")
+        ranked = ranked.head(top_n)
         ax.clear()
-        ax.set(xlim=(0, 111), ylim=(len(COUNTRIES) - .5, -.5))
+        ax.set(xlim=(0, 111), ylim=(top_n - .5, -.5))
         ax.xaxis.set_major_locator(MultipleLocator(20))
         ax.xaxis.set_major_formatter(PercentFormatter())
         ax.set_axisbelow(True)
@@ -59,7 +59,9 @@ def main():
     REPORTS.mkdir(parents=True, exist_ok=True)
     for label, shares in load_race_series():
         filename = f"south_asia_{label.lower().replace(' ', '_')}_bar_race.gif"
-        render_race(shares, label, REPORTS / filename)
+        render_race(shares, label, REPORTS / filename,
+                    title="South Asia | Renewable electricity share",
+                    top_n=len(COUNTRIES), colors=dict(zip(COUNTRIES, COLORS)))
 
 
 if __name__ == "__main__":
