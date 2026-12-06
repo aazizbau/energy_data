@@ -33,6 +33,8 @@ def main():
     combined = totals.sum(axis=1, min_count=len(TECHNOLOGIES))
     year, ranking = generation_ranking(combined, args.ranking_year)
     countries = list(ranking.index)
+    ranked_names = {country: f"{rank}. {country}"
+                    for rank, country in enumerate(countries, start=1)}
     subtitle = "Ranked by total generation of electricity"
     if year != args.ranking_year:
         print(f"No generation totals for {args.ranking_year}. Ranking uses {year}.")
@@ -42,7 +44,7 @@ def main():
     REPORTS.mkdir(parents=True, exist_ok=True)
     matplotlib.use("Agg")
     for metric, label in METRICS.items():
-        shares = mix.loc[metric].loc[countries]
+        shares = mix.loc[metric].loc[countries].rename(index=ranked_names, level="country_area")
         available_years = shares.dropna(how="all").index.get_level_values("year")
         if available_years.empty:
             raise SystemExit(f"No shares for {label.lower()} among the selected countries.")
@@ -51,7 +53,7 @@ def main():
         for version, style in VERSIONS.items():
             for theme in THEMES:
                 output = REPORTS / f"top10_{year}_{name}_share_{version}_{theme}.png"
-                draw_metric(shares, label, version, countries=countries, scope="Global top 10",
+                draw_metric(shares, label, version, countries=list(ranked_names.values()), scope="Global top 10",
                             subtitle=subtitle, theme=theme, output=output, **style)
 
 
