@@ -18,6 +18,16 @@ VERSIONS = {
     "large_screen": {"figsize": (15, 13), "dpi": 220, "font_size": 16},
     "facebook": {"figsize": (10, 12.5), "dpi": 108, "font_size": 15},
 }
+THEMES = {
+    "light": {
+        "background": "#f1f5f4", "panel": "#ffffff", "text": "#172f37",
+        "secondary": "#405552", "grid": "#dbe5e2", "series": ("#007d69", "#92513c"),
+    },
+    "dark": {
+        "background": "#101b23", "panel": "#192a35", "text": "#f1f7fa",
+        "secondary": "#bfd0db", "grid": "#39505d", "series": ("#64e0ba", "#ffa586"),
+    },
+}
 
 
 def load_totals(countries=COUNTRIES):
@@ -40,29 +50,34 @@ def load_totals(countries=COUNTRIES):
             .sort_index())
 
 
-def draw_metric(mix, label, version, *, figsize, dpi, font_size):
+def draw_metric(mix, label, version, *, figsize, dpi, font_size, countries=COUNTRIES,
+                scope="South Asia", subtitle="Renewable and non-renewable share within each country",
+                theme="light", output=None):
     years = mix.index.get_level_values("year")
     mobile = version == "facebook"
     left = .12
-    fig = plt.figure(figsize=figsize, facecolor="#f1f5f4")
-    grid = fig.add_gridspec(4, 2, left=left, right=.93, top=.82,
-                           bottom=.15 if mobile else .12, hspace=.78, wspace=.32)
-    fig.suptitle(f"South Asia | Electricity {label.lower()}", x=left, y=.972,
-                 ha="left", fontsize=24, fontweight="bold")
-    fig.text(left, .912, "Renewable and non-renewable share within each country",
-             fontsize=15, fontweight="bold")
+    colors = THEMES[theme]
+    rows = (len(countries) + 1) // 2
+    fig = plt.figure(figsize=figsize, facecolor=colors["background"])
+    grid = fig.add_gridspec(rows, 2, left=left, right=.93, top=.82,
+                           bottom=.15 if mobile else .12, hspace=.78 if rows == 4 else 1.0,
+                           wspace=.32)
+    fig.suptitle(f"{scope} | Electricity {label.lower()}", x=left, y=.972,
+                 ha="left", fontsize=24, fontweight="bold", color=colors["text"])
+    fig.text(left, .912, subtitle, fontsize=15, fontweight="bold", color=colors["text"])
 
-    for index, country in enumerate(COUNTRIES):
-        ax = fig.add_subplot(grid[index // 2, index % 2])
+    for index, country in enumerate(countries):
+        ax = fig.add_subplot(grid[index // 2, index % 2], facecolor=colors["panel"])
         country_mix = mix.loc[country]
-        for (technology, name), color in zip(TECHNOLOGIES.items(), ("#007d69", "#92513c")):
+        for (technology, name), color in zip(TECHNOLOGIES.items(), colors["series"]):
             ax.plot(country_mix.index, country_mix[technology], label=name, color=color,
                     linewidth=2, marker=".", markersize=3)
-        ax.set_title(country, loc="left", fontweight="bold", fontsize=font_size + 2)
+        ax.set_title(country, loc="left", fontweight="bold", fontsize=font_size + 2,
+                     color=colors["text"])
         if index == 0:
             fig.legend(*ax.get_legend_handles_labels(), loc="upper left",
                        bbox_to_anchor=(left, .896), borderaxespad=0,
-                       ncol=2, frameon=False, fontsize=font_size)
+                       ncol=2, frameon=False, fontsize=font_size, labelcolor=colors["text"])
 
     for ax in fig.axes:
         ax.set_xlim(years.min() - .35, years.max() + .35)
@@ -70,17 +85,19 @@ def draw_metric(mix, label, version, *, figsize, dpi, font_size):
         ax.xaxis.set_major_locator(MultipleLocator(10 if mobile else 5))
         ax.yaxis.set_major_locator(MultipleLocator(25))
         ax.yaxis.set_major_formatter(PercentFormatter())
-        ax.tick_params(axis="both", labelsize=font_size)
+        ax.tick_params(axis="both", labelsize=font_size, colors=colors["text"])
         ax.set_axisbelow(True)
-        ax.grid(axis="y", color="#dbe5e2", linewidth=.8)
+        ax.grid(axis="y", color=colors["grid"], linewidth=.8)
         ax.spines[["top", "right"]].set_visible(False)
+        ax.spines[["bottom", "left"]].set_color(colors["secondary"])
     fig.text(left, .085 if mobile else .065,
              "All grid connections. Gaps indicate unavailable shares.",
-             fontsize=font_size, color="#405552")
+             fontsize=font_size, color=colors["secondary"])
     credit = "Data Source: International Renewable Energy Agency (IRENA),"
     credit += ("\n" if mobile else " ") + "Analyzed by: Abdul Aziz Pervez"
-    fig.text(left, .032, credit, fontsize=font_size, color="#405552")
-    output = REPORTS / f"south_asia_{label.lower().replace(' ', '_')}_share_{version}.png"
+    fig.text(left, .032, credit, fontsize=font_size, color=colors["secondary"])
+    if output is None:
+        output = REPORTS / f"south_asia_{label.lower().replace(' ', '_')}_share_{version}.png"
     fig.savefig(output, dpi=dpi)
     plt.close(fig)
     print(output.relative_to(ROOT))
