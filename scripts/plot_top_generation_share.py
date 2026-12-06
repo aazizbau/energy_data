@@ -33,10 +33,9 @@ def main():
     combined = totals.sum(axis=1, min_count=len(TECHNOLOGIES))
     year, ranking = generation_ranking(combined, args.ranking_year)
     countries = list(ranking.index)
-    subtitle = f"Ranked by total generation in {year}"
+    subtitle = "Ranked by total generation of electricity"
     if year != args.ranking_year:
         print(f"No generation totals for {args.ranking_year}. Ranking uses {year}.")
-        subtitle += f" ({args.ranking_year} unavailable)"
     print(ranking.to_string(float_format=lambda value: f"{value:,.2f} GWh"))
 
     mix = totals.div(combined.where(combined > 0), axis=0) * 100
